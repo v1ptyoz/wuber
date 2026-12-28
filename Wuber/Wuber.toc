@@ -200,10 +200,12 @@ Eats\Core.lua
 Eats\Switch.lua
 Eats\Probe.lua
 Eats\Items.lua
+Eats\Portals.lua
 Eats\Net.lua
 Eats\Mage.lua
 Eats\Order.lua
 Eats\Handover.lua
+Eats\PortalRun.lua
 Eats\Track.lua
 Eats\Titles.lua
 Eats\Advert.lua
