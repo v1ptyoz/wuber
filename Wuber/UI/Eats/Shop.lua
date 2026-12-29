@@ -593,19 +593,20 @@ local function drawSheet(sh, y)
 	return y
 end
 
+-- the buyer's line about her Mage's scroll on an accepted order (UI.Eats.Portal draws it too), or nil
+function Mod.innTip(o)
+	if not o or o.state ~= "accepted" then return nil end
+	if o.mageScroll == true then
+		return (type(Eats.IsResting) == "function" and Eats.IsResting()) and WORDS.innBuyerAt or WORDS.innBuyerWait
+	end
+	return o.mageScroll == "landing" and WORDS.innBuyerFlight or nil
+end
+
 local function drawStatus(sh, o, y)
 	local h = sh.holder
 	y = put(h, sh.status, Eats.StatusText(o) or "", y)
 	y = put(h, sh.what, Eats.RowsText(o.rows), y)
-	local innTipText = false
-	if o.state == "accepted" then
-		if o.mageScroll == true then
-			innTipText = (type(Eats.IsResting) == "function" and Eats.IsResting()) and WORDS.innBuyerAt or WORDS.innBuyerWait
-		elseif o.mageScroll == "landing" then
-			innTipText = WORDS.innBuyerFlight
-		end
-	end
-	y = put(h, sh.innTip, innTipText, y)
+	y = put(h, sh.innTip, Mod.innTip(o) or false, y)
 	-- (E5) the map with the Mage pin on an accepted order (UI.Eats.Tracker, guarded)
 	if type(Eats.TrackerDraw) == "function" then y = Eats.TrackerDraw(h, sh.inner, y) end
 	-- (UI.Eats.Handover) the hand-over strip under the status: "Type 50s", I got it, the stars

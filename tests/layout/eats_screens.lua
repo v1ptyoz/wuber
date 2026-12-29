@@ -22,7 +22,8 @@
 --                     compass line, Invite and Target on the hand-over
 --   eats_more         (2.9.2) the Mage console with More open: You can make, the cap line, "Invite my buyers ..."
 --   eats_tab_mage, eats_tab_buyer, eats_tab_empty  (#1282) the Eats tab
---   eats_portal_ride, eats_portal_open, eats_portal_drive, eats_portal_cast  Mage portals: Ride's card, Drive's card
+--   eats_portal_ride, eats_portal_open, eats_portal_drive, eats_portal_cast,
+--   eats_portal_scroll, eats_portal_atonce, eats_portal_go  Mage portals: Ride's card, Drive's card
 --   home_eats_order   (2.8.0) Ride home with drivers open and the order screen opened from Order water: Order in view
 -- Returns install(L, W): adds the screens, returns the ids it added.
 local X = {}
@@ -303,14 +304,15 @@ function X.install(L, W)
 			local keys = w.Faction() == "A" and "SID" or "OUT"
 			local rows = { { item = "p" .. keys:sub(3, 3), stacks = 1 } }
 			local order = o.state and { id = "demo5", role = o.mage and "mage" or "buyer", buyer = "bea-demo", buyerName = "Bea", mage = MAGES[1].key,
-				mageName = MAGES[1].name, map = 1411, level = 37, fee = 10000, state = o.state, at = 1, acceptedAt = 0, rows = rows } or nil
+				mageName = MAGES[1].name, map = 1411, level = 37, fee = 10000, state = o.state, at = 1, acceptedAt = 0, rows = rows,
+				mageScroll = o.scroll } or nil
 			shotStub(w.db, "eatsCard", true)
 			shotStub(w.db, "eatsOff", false)
 			shotStub(Eats, "CardState", function() return "on" end)
 			shotStub(Eats, "IsOn", function() return true end)
 			shotStub(Eats, "IsMage", function() return o.mage == true end)
 			shotStub(Eats, "Couriers", function()
-				return { { key = MAGES[1].key, name = MAGES[1].name, map = 1411, water = 0, food = 0, fee = 5000, portals = keys, portalFee = 12345 } }
+				return { { key = MAGES[1].key, name = MAGES[1].name, map = 1411, water = 0, food = 0, fee = 5000, portals = keys, portalFee = 12345, byScroll = o.scroll } }
 			end)
 			shotStub(Eats, "MyOrder", function(kind) return kind == "portal" and order or nil end)
 			shotStub(Eats, "Offers", function(kind) return kind == "portal" and o.mage and order and { order } or {} end)
@@ -322,6 +324,9 @@ function X.install(L, W)
 			shotStub(Eats, "PortalOpen", function() return o.opened == true end)
 			shotStub(Eats, "InviteBlock", function() return nil end)
 			shotStub(Eats, "PortalMacro", function() return nil, "group" end)
+			shotStub(Eats, "IsResting", function() return o.resting == true end)
+			shotStub(Eats, "ScrollOffered", function() return o.scroll == true end)
+			shotStub(Eats, "ScrollMacro", function() return nil, "rest" end)
 			if o.mage then
 				shotStub(Eats, "PinView", function() return { state = "zone", zone = "Durotar", line = w.Lf("%s is near %s in %s", "Bea", "Razor Hill", "Durotar") } end)
 				shotStub(Eats, "FindLines", function()
@@ -354,6 +359,10 @@ function X.install(L, W)
 	portalScene("eats_portal_open", "Ride's Portals card: the portal is open", { state = "accepted", opened = true })
 	portalScene("eats_portal_drive", "Drive's Portals card: on, no rune, an order to answer", { mage = true, noRune = true, state = "waiting" })
 	portalScene("eats_portal_cast", "Drive's Portals card: an accepted order", { mage = true, state = "accepted" })
+
+	portalScene("eats_portal_scroll", "Ride's Portals card: the Mage can come by scroll, the buyer is outside", { pick = true, scroll = true })
+	portalScene("eats_portal_atonce", "Ride's Portals card: the Mage arrives at once by scroll", { pick = true, scroll = true, resting = true })
+	portalScene("eats_portal_go", "Drive's Portals card: Go to the buyer by scroll", { mage = true, state = "accepted", scroll = true })
 
 	-- (#1282) the Eats tab, on the lab's trips screen (the window open on a tab): the book is a stub of the shot
 	local function tabScene(id, title, o)

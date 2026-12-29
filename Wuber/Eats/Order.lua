@@ -10,7 +10,7 @@
 -- API: Eats.PlaceOrder, Eats.AcceptOrder, Eats.DeclineOrder, Eats.CancelOrder, Eats.Order, Eats.MyOrder, Eats.Offers,
 --   Eats.MarkDelivered, Eats.Silent, Eats.SilentText, Eats.StatusText, Eats.OfferText, Eats.RowsText, Eats.Reserved,
 --   Eats.CantReachChoices, Eats.IsResting, Eats.SetBuyerResting, Eats.BuyerInGroup, Eats.SCROLL_ITEM_ID, Eats.HasScrollReady,
---   Eats.HasScrollAfterLanding, Eats.ScrollState, Eats.SetMageScroll, Eats.BUYER_WORDS, Eats.ORDER_WORDS
+--   Eats.HasScrollAfterLanding, Eats.CanComeByScroll, Eats.ScrollState, Eats.SetMageScroll, Eats.BUYER_WORDS, Eats.ORDER_WORDS
 -- Internals: WORDS, BUYER_KEYS, LIVE, orders, sent, silent, silentN, lastCancelAt, answered, newId, clock, copy, live,
 --   isLive, prune, finish, toast, asks, askOf, tookBack, myZone, myResting, restBool, onTaxi, scrollCooldownLeft, scrollValOf, zoneName, polite, answerUnknown, noteHeard, needStacks, bagCount, otherReserved, haveStock,
 --   heardO, heardA, heardD, heardX, heardOther, timeoutAnswer, timeoutOrder, eatsOff, offerRowsText
@@ -266,6 +266,10 @@ function Eats.HasScrollAfterLanding()
 	local left = scrollCooldownLeft()
 	return left ~= nil and left <= (Eats.TUNE.scrollLandingWindow or 120)
 end
+
+-- Eats.CanComeByScroll() -> true when this Mage could use a Scroll of Liminal Passage now: one is ready, and she rests at an
+-- Inn or in a city herself (the beacon of a Mage who offers portals says it)
+function Eats.CanComeByScroll() return Eats.HasScrollReady() and myResting() end
 
 local function scrollValOf(val)
 	if val == true or val == 1 then return true end

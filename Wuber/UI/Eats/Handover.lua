@@ -51,6 +51,7 @@ local WORDS = W.LWords(function() return {
 	needRune = W.L["You need a Rune of Portals."], -- drawn by a T.Para line (wraps; the console grows)
 	portalUp = W.L["The portal is open. Waiting for them to arrive."], -- drawn by a T.Para line (wraps; the console grows)
 	portalGone = W.L["The portal has closed. Open it again, or press Done."], -- drawn by a T.Para line (wraps; the console grows)
+	scrollRest = W.L["Your scroll works only from an Inn or a city."], -- drawn by a T.Para line (wraps; the console grows)
 	done = W.L["Done"], -- drawn on a full-width T.Pill (T.Box: grows, then wraps)
 	again = W.L["Order again"], -- drawn on a full-width T.Pill (T.Box: grows, then wraps)
 	combat = W.L["After combat"], -- drawn by a T.Para line (wraps; the card or console grows)
@@ -173,6 +174,12 @@ local function buildMage(holder, inner)
 		if W.InCombat() then h.note = WORDS.combat end -- (out of combat the secure overlay takes the click)
 		refresh()
 	end)
+	-- a portal order whose buyer is far: "Go to <buyer> by scroll" (backed by the secure overlay WuberEatsScrollButton)
+	h.scroll = pill(holder, inner, "", "primary", "eats-scroll", function()
+		if W.InCombat() then h.note = WORDS.combat end -- (out of combat the secure overlay takes the click)
+		refresh()
+	end)
+	h.scrollLine = T.Para(holder, "sub", "muted", inner)
 	-- a portal order: what to do next, "Portal to <city>" (backed by the secure overlay WuberEatsPortalButton) and Done
 	h.portalLine = T.Para(holder, "sub", "gold", inner, "medium")
 	h.portal = pill(holder, inner, "", "primary", "eats-portal", function()
@@ -205,12 +212,23 @@ end
 
 local function drawPortal(holder, h, o, y)
 	local p = Eats.PortalOrder(o)
-	y = put(holder, h.portalLine, p and portalHint(o) or nil, y)
+	local offered = p ~= nil and Eats.ScrollOffered(o)
+	local scroll, why = nil, nil
+	if offered then
+		scroll, why = Eats.ScrollMacro()
+		local label = W.Lf("Go to %s by scroll", W.ShowName(tostring(o.buyerName or "?"), "rider", "as")) -- drawn on a full-width T.Pill (T.Box: grows, then wraps)
+		h.scroll:SetLabel(label)
+		T.Tip(h.scroll, label)
+		h.scroll:SetStyle(scroll and "primary" or "dark")
+	end
+	y = put(holder, h.scroll, offered, y)
+	y = put(holder, h.scrollLine, why == "rest" and WORDS.scrollRest or nil, y)
+	y = put(holder, h.portalLine, p and not (scroll or why == "rest") and portalHint(o) or nil, y)
 	if p then
 		local label = Eats.PortalText(p)
 		h.portal:SetLabel(label)
 		T.Tip(h.portal, label)
-		h.portal:SetStyle((Eats.PortalMacro() and not Eats.PortalOpen(o.id)) and "primary" or "dark")
+		h.portal:SetStyle((Eats.PortalMacro() and not Eats.PortalOpen(o.id) and not scroll) and "primary" or "dark") -- (first the way there)
 	end
 	y = put(holder, h.portal, p ~= nil, y)
 	return put(holder, h.done, p ~= nil and Eats.PortalOpened(o.id), y)
@@ -243,7 +261,8 @@ function Eats.DrawHandover(holder, inner, kind)
 	end
 	y = put(holder, h.invite, showInvite, y)
 	-- (2.9.2) Target <buyer> while the target is not the buyer (WuberEatsTargetButton lies over it out of combat)
-	local showTarget = not targetIsBuyer(o) and type(o.buyerName) == "string" and o.buyerName ~= ""
+	-- (not while a scroll would bring the Mage there: the buyer is in another zone, out of reach of a target)
+	local showTarget = not targetIsBuyer(o) and not Eats.ScrollOffered(o) and type(o.buyerName) == "string" and o.buyerName ~= ""
 	if showTarget then
 		local label = W.Lf("Target %s", who) -- drawn on a full-width T.Pill (T.Box: grows, then wraps)
 		h.target:SetLabel(label)
@@ -433,7 +452,7 @@ function Eats.DrawStrip(holder, o, y)
 	return y + yy
 end
 
--- the shown pill of that name ("target" | "portal") on a console or card of the Mage's, and the order it is for; else nil
+-- the shown pill of that name ("target" | "portal" | "scroll") on a console or card of the Mage's, and the order it is for; else nil
 local function shownPill(name)
 	if W.InCombat() or not Eats.IsOn() then return nil end
 	for _, h in ipairs(mages) do
@@ -454,6 +473,12 @@ end
 function Eats.PortalPill()
 	local b = shownPill("portal")
 	return b and Eats.PortalMacro() and b or nil
+end
+
+-- Eats.ScrollPill() -> the shown "Go to <buyer> by scroll" pill the secure overlay may lie over now, else nil
+function Eats.ScrollPill()
+	local b = shownPill("scroll")
+	return b and Eats.ScrollMacro() and b or nil
 end
 
 -- Eats.TargetMacro() -> (2.9.2) "/target <buyer>" for the Mage's order, set only in the overlay's own click; nil when the

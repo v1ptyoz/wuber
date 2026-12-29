@@ -4377,6 +4377,12 @@ function World:runMacro(client, text)
 			if p then client:setTarget(p) end
 		elseif cmd == "/cast" then
 			self:cast(client, rest)
+		elseif cmd == "/use" and (rest:match("^item:%d+$") or rest:match("^%[@%a+%d*%] item:%d+$")) then
+			-- (what the item does is not played: the test looks at who used what on whom)
+			local unit = rest:match("^%[@(%a+%d*)%]")
+			local on = unit and client:unit(unit)
+			self.used = self.used or {}
+			self.used[#self.used + 1] = { by = client.player.name, item = tonumber(rest:match("item:(%d+)$")), on = on and on.name or nil, at = self.time }
 		elseif cmd == "/dismount" then
 			client.mounted = false
 		elseif cmd == "/uninvite" or cmd == "/kick" then

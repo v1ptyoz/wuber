@@ -191,7 +191,7 @@ local function beacon(on)
 	if not delivering then -- (only portals: nothing to eat or drink from her, in older versions' lists either)
 		return { claim = W.RealmClaimTag and W.RealmClaimTag() or nil, on = on, faction = W.Faction(), water = 0, food = 0,
 			fee = Eats.Fee(), map = myMap() or 0, rank = rank(), maxWater = 0, maxFood = 0, readyWater = 0, readyFood = 0,
-			portals = Eats.PortalsReady(), portalFee = Eats.PortalFee() }
+			portals = Eats.PortalsReady(), portalFee = Eats.PortalFee(), byScroll = Eats.CanComeByScroll() }
 	end
 	local s = Eats.Stock()
 	local mw = Eats.CanMake("water")
@@ -199,7 +199,7 @@ local function beacon(on)
 	return { claim = W.RealmClaimTag and W.RealmClaimTag() or nil, on = on, faction = W.Faction(), water = availStock("water"), food = availStock("food"),
 		fee = Eats.Fee(), map = myMap() or 0, rank = rank(),
 		maxWater = mw, maxFood = mf, readyWater = readyBits(s.rows, "water"), readyFood = readyBits(s.rows, "food"),
-		portals = Eats.PortalsReady(), portalFee = Eats.PortalFee() }
+		portals = Eats.PortalsReady(), portalFee = Eats.PortalFee(), byScroll = Eats.CanComeByScroll() }
 end
 
 local function noPortals()
@@ -343,7 +343,7 @@ local function heardBeacon(b, sender)
 	if not sender.viaComm then rank = W.CountBelieved and W.CountBelieved(key, b.rank, "E") or b.rank end
 	couriers[key] = { sure = b.chan == "WHISPER" or B.fromMyServer(b.claim) or (b.claim ~= nil and W.RulesetSure() ~= nil), key = key, name = sender.name, addr = sender.addr, map = b.map, water = b.water, food = b.food,
 		fee = b.fee, rank = rank, maxWater = b.maxWater, maxFood = b.maxFood, readyWater = b.readyWater, readyFood = b.readyFood,
-		portals = b.portals, portalFee = b.portalFee, at = clock() }
+		portals = b.portals, portalFee = b.portalFee, byScroll = b.byScroll, at = clock() }
 	courierCache = nil
 	if checkLeft > 0 and not checkOn and not couriers[key].sure and not askedMages[key] then
 		checkOn = true
@@ -398,7 +398,7 @@ function Mod.checkMages()
 end
 
 -- Eats.Couriers() -> the Mages heard, newest first: { { key, name, map, sameZone, water, food (count or "r"), fee, rank,
--- maxWater, maxFood, readyWater, readyFood, portals (letters), portalFee, age } }. Empty while Eats is not on. (Positions are never in a beacon: sameZone is the rough distance there is.)
+-- maxWater, maxFood, readyWater, readyFood, portals (letters), portalFee, byScroll (true: she can come by scroll), age } }. Empty while Eats is not on. (Positions are never in a beacon: sameZone is the rough distance there is.)
 function Eats.Couriers()
 	if not Eats.IsOn() then return {} end
 	prune()
@@ -408,7 +408,7 @@ function Eats.Couriers()
 		for _, c in pairs(couriers) do
 			out[#out + 1] = { key = c.key, name = c.name, map = c.map, sameZone = c.map ~= nil and c.map == here,
 				water = c.water, food = c.food, fee = c.fee, rank = c.rank, maxWater = c.maxWater, maxFood = c.maxFood,
-				readyWater = c.readyWater, readyFood = c.readyFood, portals = c.portals, portalFee = c.portalFee, at = c.at, age = math.max(0, t - c.at) }
+				readyWater = c.readyWater, readyFood = c.readyFood, portals = c.portals, portalFee = c.portalFee, byScroll = c.byScroll, at = c.at, age = math.max(0, t - c.at) }
 		end
 		table.sort(out, sortCouriers)
 		courierCache, courierCacheMap = out, here

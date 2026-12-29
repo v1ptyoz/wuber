@@ -18,7 +18,8 @@
 --   water / food: a count from the bags (0-999), or "r" (ready, set by hand: no conjured id found, design U1).
 --   on 0: the Mage stopped Delivering (the buyer drops the row at once).
 --   fields 13 and 14, only from a Mage who offers portals: the capitals' letters (Eats.PORTALS, "SID") and the fee per
---   portal in copper. An older Wuber ignores them.
+--   portal in copper. An older Wuber ignores them. Field 15, only after those two: 1 while she can come by Scroll of
+--   Liminal Passage at once (a ready one in the bags, and she rests at an Inn or in a city herself), else left off.
 -- (2.8.3) Kind E, the buyer's ask ("any Mages?"), over the channel only:
 --   E~<proto>~e1~a~<faction H|A>                                                                          (< 20 bytes)
 --   sent when a buyer opens Wuber Eats, at most once in EATS.ASK_EVERY s; a Delivering Mage of that faction answers it
@@ -253,6 +254,7 @@ local function beaconFields(t)
 	if portals ~= "" and pfee and pfee >= 1 and pfee <= EATS.MAX_FEE then
 		for i = 9, 12 do out[i] = out[i] or "" end
 		out[13], out[14] = portals, string.format("%d", math.floor(pfee))
+		if t.byScroll == true then out[15] = "1" end
 	end
 	return out
 end
@@ -262,7 +264,7 @@ local function stockIn(v)
 	return int(v, 0, EATS.MAX_COUNT)
 end
 
--- Eats.DecodeBeacon(fields) -> { on, faction, water, food, fee, map (nil when unknown), rank, maxWater, maxFood, readyWater, readyFood } or nil
+-- Eats.DecodeBeacon(fields) -> { on, faction, water, food, fee, map (nil when unknown), rank, maxWater, maxFood, readyWater, readyFood, portals, portalFee, byScroll } or nil
 function Eats.DecodeBeacon(f)
 	if type(f) ~= "table" or W.Plain(f[1]) ~= Eats.PROTO then return nil end
 	local on, fac = W.Plain(f[2]), W.Plain(f[3])
@@ -288,7 +290,7 @@ function Eats.DecodeBeacon(f)
 	claim = type(claim) == "string" and #claim <= 9 and claim:match("^%u%d+$") or nil
 	local portalFee = int(f[14], 1, EATS.MAX_FEE)
 	local portals = portalFee and Eats.PortalKeys(W.Plain(f[13]), fac) or ""
-	return { portals = portals, portalFee = portals ~= "" and portalFee or nil, claim = claim, on = on == "1", faction = fac, water = water, food = food, fee = fee, map = map > 0 and map or nil, rank = rank,
+	return { portals = portals, portalFee = portals ~= "" and portalFee or nil, byScroll = portals ~= "" and W.Plain(f[15]) == "1" or nil, claim = claim, on = on == "1", faction = fac, water = water, food = food, fee = fee, map = map > 0 and map or nil, rank = rank,
 		maxWater = maxWater, maxFood = maxFood, readyWater = readyWater, readyFood = readyFood }
 end
 

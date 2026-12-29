@@ -102,7 +102,7 @@ end)
 test("eats portals: the wire: under 80 bytes, the other side's capitals never, malformed rows dropped", function()
 	local w, m, _, Em = two()
 	local long = { on = true, faction = "A", water = 999, food = 999, fee = 99999999, map = 99999, rank = 6, maxWater = 7, maxFood = 7,
-		readyWater = 127, readyFood = 127, claim = "P12345678", portals = "SIDOUT", portalFee = 99999999 }
+		readyWater = 127, readyFood = 127, claim = "P12345678", portals = "SIDOUT", portalFee = 99999999, byScroll = true }
 	local text = Em.EncodeBeacon(long)
 	ok(#text < 80, "the longest beacon: " .. #text)
 	local f = { select(2, m.W.Decode(text)) }
@@ -376,5 +376,116 @@ test("eats portals: a delivered portal is in no Eats history, money or title, bu
 	eq(Em.TitleCount(), n, "no Eats title counts it")
 	local p = panel(m)
 	ok(E.text(p.earned):find("1g", 1, true) ~= nil, "the week on Drive: " .. E.text(p.earned))
+	T.clean(w)
+end)
+
+---------------------------------------------------------------------------
+-- The scroll (Scroll of Liminal Passage): the Mage comes at once when both rest at an Inn or in a city
+---------------------------------------------------------------------------
+local SCROLL = 213548
+local ORGRIMMAR = { mapID = 1454, x = 0.5, y = 0.5, zone = "Orgrimmar", sub = "" }
+local function rest(c, yes)
+	c.env.IsResting = function() return yes end
+	c:fire("PLAYER_UPDATE_RESTING")
+end
+
+test("eats portals scroll: the beacon says it only with a ready scroll, at an Inn, and with portals on", function()
+	local w, m, b, Em = two({ on = false })
+	local function heard()
+		w:advance(Em.EATS.BEACON_EVERY + 2)
+		return row(b).byScroll
+	end
+	Em.SetPortalsOn(true)
+	eq(heard(), nil, "no scroll")
+	m:setBag(SCROLL, 1)
+	eq(heard(), nil, "a scroll, not at an Inn")
+	local before = #T.msgs(w, "E", MAGE)
+	rest(m, true) w:advance(3)
+	ok(#T.msgs(w, "E", MAGE) <= before + 1, "no beacon of its own for it")
+	eq(heard(), true, "both")
+	m:setBag(SCROLL, 0)
+	eq(heard(), nil, "used up")
+	m:setBag(SCROLL, 1)
+	Em.SetPortalsOn(false) Em.SignUp() Em.SetDelivering(true)
+	eq(heard(), nil, "food only: not said")
+	T.clean(w)
+end)
+
+test("eats portals scroll: who comes first: here soon (zone or scroll), then the fee, then the scroll at an Inn", function()
+	if not T.HAVE_UI then return end
+	local w, _, b, _, Eb = two()
+	local function mage(key, fee, zone, scroll) return { key = key, name = key, portals = "U", portalFee = fee, sameZone = zone, byScroll = scroll } end
+	local far, zone, scroll = mage("far", 100, false), mage("zone", 5000, true), mage("scroll", 5000, false, true)
+	local wanted = b.W.Mod("UI.Eats.Portal").wanted
+	local list
+	Eb.Couriers = function() return list end
+	local function first(...) list = { ... } return wanted("Undercity")[1].c.key end
+	rest(b, true)
+	eq(first(far, zone, scroll), "scroll", "at an Inn: the scroll wins a tie, and both beat a far Mage")
+	rest(b, false)
+	eq(first(far, scroll, zone), "zone", "outside: the one in this zone wins the tie")
+	eq(first(far, scroll), "scroll", "a scroll still beats a long way")
+	eq(first(mage("dear", 9000, false, true), zone), "zone", "the lower fee of the two")
+	eq(first(far), "far", "a far Mage is better than none")
+	T.clean(w)
+end)
+
+test("eats portals scroll: Ride says 'at once' at an Inn, else to go to one; the accepted order says it too", function()
+	if not T.HAVE_UI then return end
+	local w, m, b, Em, Eb = two({ on = false })
+	m:setBag(SCROLL, 1) rest(m, true)
+	Em.SetPortalsOn(true) w:advance(3)
+	local card = ride(b)
+	b.W.UI.SetSearch("Undercity") w:advance(2)
+	local WO = Eb.PORTAL_WORDS
+	ok(E.says(card, WO.goInn) and not E.says(card, WO.atOnce), "outside: go to an Inn")
+	rest(b, true) w:advance(1)
+	ok(E.says(card, WO.atOnce) and not E.says(card, WO.goInn), "at an Inn: at once")
+	b:clickOn(card.order) w:advance(1)
+	Em.AcceptOrder(Eb.MyOrder("portal").id) w:advance(2)
+	ok(E.says(card, Eb.SHOP_WORDS.innBuyerAt), "accepted, at an Inn")
+	rest(b, false) w:advance(1)
+	ok(E.says(card, Eb.SHOP_WORDS.innBuyerWait), "accepted, outside")
+	T.clean(w)
+end)
+
+test("eats portals scroll: 'Go to <buyer> by scroll': the secure button only when it can work, once, never in combat", function()
+	if not T.HAVE_UI then return end
+	local w, m, b, Em, Eb = two()
+	w:placePlayer(m.player, ORGRIMMAR)
+	m:setBag(SCROLL, 1) rest(m, true) rest(b, false)
+	local id = order(w, b, "U")
+	Em.AcceptOrder(id) w:advance(4)
+	eq(select(2, Em.ScrollMacro()), "buyer", "the buyer is outside")
+	rest(b, true) w:advance(20)
+	eq(Em.Order(id).buyerResting, true)
+	eq(Em.ScrollMacro(), "/use [@party1] item:213548")
+	rest(m, false)
+	eq(select(2, Em.ScrollMacro()), "rest")
+	local p = panel(m)
+	local h, btn = p.handover.wuberHandover, m.env.WuberEatsScrollButton
+	ok(H.visible(h.scroll) and E.says(p, m.W.L["Your scroll works only from an Inn or a city."]), "the pill and why not")
+	m.W.UI.SyncSecure()
+	ok(not H.visible(btn), "no secure button over it")
+	rest(m, true) w:advance(1)
+	m.W.UI.SyncSecure() w:advance(1) m.W.UI.SyncSecure()
+	ok(H.visible(btn), "now there is")
+	local ran
+	local set = btn.SetAttribute
+	btn.SetAttribute = function(self, k, v) if k == "macrotext" and v ~= "" then ran = v end return set(self, k, v) end
+	eq(m:clickOn(h.scroll), btn, "the click lands on it")
+	eq(ran, "/use [@party1] item:213548") eq(S[btn].attrs.macrotext, "", "emptied after")
+	btn.SetAttribute = nil
+	local u = w.used and w.used[1] or {}
+	eq(#(w.used or {}), 1) eq(u.item, SCROLL) eq(u.on, BUYER, "used on the buyer") eq(u.by, MAGE)
+	w:enterCombat(m)
+	ok(not H.visible(btn), "gone in combat") eq(select(2, Em.ScrollMacro()), "combat") eq(#w.violations, 0)
+	w:leaveCombat(m)
+	w:placePlayer(m.player, DUROTAR) m:fire("ZONE_CHANGED_NEW_AREA") w:advance(1)
+	eq(Em.ScrollOffered(Em.Order(id)), false, "in the buyer's zone: no scroll is wasted")
+	ok(not H.visible(h.scroll), "and no pill")
+	w:placePlayer(m.player, ORGRIMMAR)
+	b.env.C_PartyInfo.LeaveParty() w:advance(1)
+	eq(select(2, Em.ScrollMacro()), "group")
 	T.clean(w)
 end)

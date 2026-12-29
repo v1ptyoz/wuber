@@ -1,7 +1,8 @@
 -- Module: UI.Eats.Portal
 -- Purpose: Mage portals on screen, apart from food and water (Wuber Eats): a portal is a way to get somewhere, so the
 --   buyer orders one on Ride and the Mage offers them on Drive. The orders themselves are Wuber Eats' (Eats.Order).
---   Ride: the Portals card on Ride home while a Mage nearby offers one: a pill per capital with the cheapest Mage's fee,
+--   Ride: the Portals card on Ride home while a Mage nearby offers one: a pill per capital with the fee of the Mage who is
+--   here soonest (in this zone or by scroll; of those the cheapest),
 --   the chosen one's Mage and Order, then the order's status, the Mage on the map, the hand-over and the stars. With a
 --   place searched only that capital's portal shows (nothing for any other place). In Simple mode a row on "Where to?"
 --   leads to it. Drive: a Mage who has learned a portal gets the Portals card: the switch, the capitals, the fee, what the
@@ -37,6 +38,8 @@ local WORDS = W.LWords(function() return {
 	off = W.L["Portals: off"], -- drawn on a full-width T.Pill (T.Box: grows, then wraps)
 	fee = W.L["Fee per portal"], -- drawn by a T.Para line (wraps; the card grows)
 	rune = W.L["You need a Rune of Portals."], -- drawn by a T.Para line (wraps; the card grows)
+	atOnce = W.L["Arrives at once by scroll."], -- drawn by a T.Para line (wraps; the card grows)
+	goInn = W.L["Go to an Inn or a city: this Mage can come to you there by scroll."], -- drawn by a T.Para line (wraps; the card grows)
 	earned = W.L["Earned in 7 days"], -- drawn by a T.Para line (wraps; the card grows)
 } end)
 Eats.PORTAL_WORDS = WORDS
@@ -98,14 +101,25 @@ end
 -- The buyer (Ride)
 ---------------------------------------------------------------------------
 
--- best(p) -> the Mage heard who opens that portal for the least (then one in this zone, then by name), or nil
+-- better(a, b) -> true when Mage a comes before Mage b: first those who are here soon (in this zone, or by scroll), then the
+-- lower fee, then the scroll while this player rests at an Inn or in a city (else the zone), then the name
+local function better(a, b, resting)
+	local na, nb = (a.sameZone or a.byScroll) and true or false, (b.sameZone or b.byScroll) and true or false
+	if na ~= nb then return na end
+	local fa, fb = tonumber(a.portalFee), tonumber(b.portalFee)
+	if fa ~= fb then return fa < fb end
+	local k = resting and "byScroll" or "sameZone"
+	local ka, kb = a[k] == true, b[k] == true
+	if ka ~= kb then return ka end
+	return a.key < b.key
+end
+
+-- best(p) -> the Mage heard for that portal, or nil
 local function best(p)
 	local out
+	local resting = Eats.IsResting()
 	for _, c in ipairs(Eats.Couriers()) do
-		if Eats.CourierHasPortal(c, p) then
-			local a, b = tonumber(c.portalFee), out and tonumber(out.portalFee)
-			if not out or a < b or a == b and (c.sameZone and not out.sameZone or c.sameZone == out.sameZone and c.key < out.key) then out = c end
-		end
+		if Eats.CourierHasPortal(c, p) and (not out or better(c, out, resting)) then out = c end
 	end
 	return out
 end
@@ -149,6 +163,7 @@ local function buildCard(holder, width)
 		end))
 	end
 	card.mage = T.Para(f, "sub", "white", inner)
+	card.scroll = T.Para(f, "sub", "gold", inner, "medium")
 	card.order = pill(f, inner, Eats.SHOP_WORDS.order, "primary", act(function()
 		local x = card.pick
 		if not x then return end
@@ -163,6 +178,7 @@ local function buildCard(holder, width)
 	card.promise = T.Para(f, "caption", "muted", inner)
 	card.status = T.Para(f, "body", "white", inner, "medium")
 	card.what = T.Para(f, "sub", "muted", inner)
+	card.innTip = T.Para(f, "sub", "gold", inner)
 	card.cancel = pill(f, inner, Eats.SHOP_WORDS.cancel, "dark", act(function()
 		local o = Eats.MyOrder("portal")
 		if o then Eats.CancelOrder(o.id) end
@@ -194,12 +210,14 @@ local function drawPicks(card, list, y)
 	local x = card.pick
 	if not x then
 		card.mage:Hide()
+		card.scroll:Hide()
 		card.order:Hide()
 		card.promise:Hide()
 		return y
 	end
 	local zone = x.c.sameZone and Eats.SHOP_WORDS.here or W.Mod("Eats.Order").zoneName(x.c.map) or nil
 	y = put(f, card.mage, W.ShowName(tostring(x.c.name), "mage", "as") .. (zone and (" \194\183 " .. zone) or ""), y)
+	y = put(f, card.scroll, x.c.byScroll and (Eats.IsResting() and WORDS.atOnce or WORDS.goInn) or nil, y)
 	local text = Eats.SHOP_WORDS.order .. " \194\183 " .. W.Money(x.c.portalFee)
 	card.order:SetLabel(text)
 	T.Tip(card.order, text)
@@ -213,6 +231,7 @@ local function drawOrder(card, o, y)
 	local f = card.body
 	y = put(f, card.status, o and (Eats.StatusText(o) or "") or nil, y)
 	y = put(f, card.what, o and Eats.RowsText(o.rows) or nil, y)
+	y = put(f, card.innTip, ShopMod.innTip(o), y) -- (her scroll, as on a food order)
 	y = Eats.TrackerDraw(f, card.inner, y, "portal")
 	y = Eats.DrawStrip(f, o, y) or y
 	local live = o and (o.state == "waiting" or o.state == "accepted") or false
