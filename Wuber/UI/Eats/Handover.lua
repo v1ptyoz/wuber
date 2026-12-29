@@ -216,6 +216,9 @@ local function drawPortal(holder, h, o, y)
 	local scroll, why = nil, nil
 	if offered then
 		scroll, why = Eats.ScrollMacro()
+		offered = why ~= "group" -- (the invite comes first)
+	end
+	if offered then
 		local label = W.Lf("Go to %s by scroll", W.ShowName(tostring(o.buyerName or "?"), "rider", "as")) -- drawn on a full-width T.Pill (T.Box: grows, then wraps)
 		h.scroll:SetLabel(label)
 		T.Tip(h.scroll, label)
@@ -261,8 +264,9 @@ function Eats.DrawHandover(holder, inner, kind)
 	end
 	y = put(holder, h.invite, showInvite, y)
 	-- (2.9.2) Target <buyer> while the target is not the buyer (WuberEatsTargetButton lies over it out of combat)
-	-- (not while a scroll would bring the Mage there: the buyer is in another zone, out of reach of a target)
-	local showTarget = not targetIsBuyer(o) and not Eats.ScrollOffered(o) and type(o.buyerName) == "string" and o.buyerName ~= ""
+	-- (a portal order: first the invite, then the way there by scroll, then the target)
+	local first = Eats.PortalOrder(o) and (showInvite or Eats.ScrollOffered(o))
+	local showTarget = not first and not targetIsBuyer(o) and type(o.buyerName) == "string" and o.buyerName ~= ""
 	if showTarget then
 		local label = W.Lf("Target %s", who) -- drawn on a full-width T.Pill (T.Box: grows, then wraps)
 		h.target:SetLabel(label)

@@ -487,5 +487,7 @@ test("eats portals scroll: 'Go to <buyer> by scroll': the secure button only whe
 	w:placePlayer(m.player, ORGRIMMAR)
 	b.env.C_PartyInfo.LeaveParty() w:advance(1)
 	eq(select(2, Em.ScrollMacro()), "group")
+	Em.RefreshConsole()
+	ok(not H.visible(h.scroll), "out of the group: the invite first")
 	T.clean(w)
 end)
